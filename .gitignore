@@ -1,0 +1,10 @@
+node_modules
+.vite
+dist
+*.log
+.env
+.DS_Store
+
+# FFmpeg wasm files - loaded from CDN in production
+public/ffmpeg/ffmpeg-core.wasm
+public/ffmpeg/ffmpeg-core.esm.wasm
