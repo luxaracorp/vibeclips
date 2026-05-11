@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, useRef } from 'react'
 import { UploadCloud, Film, AlertCircle } from 'lucide-react'
 
 interface UploadProps {
@@ -6,6 +6,7 @@ interface UploadProps {
 }
 
 export default function Upload({ onUpload }: UploadProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -61,6 +62,7 @@ export default function Upload({ onUpload }: UploadProps) {
 
       <div
         className={`upload-zone ${isDragging ? 'dragging' : ''}`}
+        onClick={() => fileInputRef.current?.click()}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
@@ -69,6 +71,7 @@ export default function Upload({ onUpload }: UploadProps) {
           type="file"
           accept="video/*"
           onChange={handleInputChange}
+          ref={fileInputRef}
           className="file-input"
         />
         <UploadCloud size={64} className="upload-cloud" />

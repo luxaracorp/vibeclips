@@ -12,7 +12,6 @@ let lastOutputBlobURL: string | null = null
 let fontLoaded = false
 
 async function ensureFont(ff: FFmpeg): Promise<void> {
-  if (fontLoaded) return
   
   console.log('[Font] Loading font...')
   try {
@@ -611,7 +610,7 @@ export async function trimAndWatermarkVideo(
   }
   
   const subtitles = srtContent.trim().length > 0 ? "subtitles=captions.srt:fontsdir=/:force_style='FontName=Arial,FontSize=18,PrimaryColour=&HFFFFFF&,OutlineColour=&H000000&,Outline=2,Alignment=2,MarginV=40'" : ''
-  const watermark = "drawtext=fontfile=arial.ttf:text='vibedits.pages.dev':fontcolor=white:fontsize=10:alpha=0.6:x=w-tw-10:y=10"
+  const watermark = "drawtext=fontfile=/arial.ttf:text='vibeclips.pages.dev':fontcolor=white:fontsize=10:alpha=0.6:x=w-tw-10:y=10"
   
   if (subtitles) {
     filterGraph = `${cropFilter},${subtitles},${watermark}`
