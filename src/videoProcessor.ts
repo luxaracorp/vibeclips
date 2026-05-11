@@ -449,14 +449,13 @@ Return ONLY valid JSON array.`
   } catch (err) {
     console.error('[Gemini] All clips failed:', err)
     // Fallback - return middle clip
-    const duration = videoDuration ?? 120
-    const midPoint = duration / 2
-return [{
-      startTime: midPoint - 30,
-      endTime: midPoint + 30,
-      title: 'Auto-detected',
-      score: 70
-    }]
+    const duration = videoDuration ?? 180
+    const seg = Math.floor(duration / 3)
+    return [
+      { startTime: 0, endTime: Math.min(60, seg), title: 'Top Moment 1', score: 70 },
+      { startTime: seg, endTime: Math.min(seg + 60, seg * 2), title: 'Top Moment 2', score: 70 },
+      { startTime: seg * 2, endTime: Math.min(seg * 2 + 60, duration), title: 'Top Moment 3', score: 70 }
+    ]
   }
 }
 
@@ -655,9 +654,6 @@ export async function trimAndWatermarkVideo(
   }
   
   const outputBlob = new Blob([outputData.buffer as ArrayBuffer], { type: 'video/mp4' })
-  
-  // Clean up previous blob URL to prevent memory leaks
-  cleanupBlobURL()
   
   const url = URL.createObjectURL(outputBlob)
   lastOutputBlobURL = url
