@@ -4,5 +4,6 @@ export {
   findAllClipsWithGemini, 
   trimAndWatermarkVideo, 
   cleanupBlobURL, 
-  preloadFfmpeg 
+  preloadFfmpeg,
+  parseVibePrompt
 } from './videoProcessor';

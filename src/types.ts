@@ -67,3 +67,19 @@ export const CAPTION_PRESETS: CaptionPresetInfo[] = [
   { id: 'glow', name: 'Glow', desc: 'Neon glow effect', emoji: '🌟' },
   { id: 'hormozi', name: 'Hormozi', desc: 'ALL CAPS yellow highlights', emoji: '🔥' },
 ]
+
+export interface VibeConfig {
+  captionStyle: 'bold' | 'minimal' | 'glitch' | 'neon'
+  cutSpeed: 'fast' | 'normal' | 'slow'
+  captionColor: string
+  captionSize: number
+  watermarkText: string
+}
+
+export const DEFAULT_VIBE_CONFIG: VibeConfig = {
+  captionStyle: 'bold',
+  cutSpeed: 'normal',
+  captionColor: '#FFFFFF',
+  captionSize: 18,
+  watermarkText: 'vibeclips.pages.dev'
+}

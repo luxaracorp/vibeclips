@@ -1,6 +1,7 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg'
 import { fetchFile, toBlobURL } from '@ffmpeg/util'
-import type { TranscriptionSegment, PeakMoment } from '../types'
+import type { TranscriptionSegment, PeakMoment, VibeConfig } from './types'
+import { DEFAULT_VIBE_CONFIG } from './types'
 
 // FFmpeg singleton - loaded once
 const ffmpeg = new FFmpeg()
@@ -125,7 +126,8 @@ export async function extractAudio(
   
   // Write video to FFmpeg filesystem
   console.log('[ExtractAudio] Writing video to FFmpeg FS...')
-  await ff.writeFile('input.mp4', await fetchFile(videoFile))
+  const inputBuffer = await videoFile.arrayBuffer()
+  await ff.writeFile('input.mp4', new Uint8Array(inputBuffer))
   if (onProgress) onProgress(40)
   
 // Extract audio as MP3 (smaller than WAV, faster to upload to Groq)
@@ -466,13 +468,76 @@ function formatSRTTime(seconds: number): string {
   return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')},${ms.toString().padStart(3, '0')}`
 }
 
+function hexToAssColor(hex: string): string {
+  const clean = hex.replace('#', '')
+  const r = clean.substring(0, 2)
+  const g = clean.substring(2, 4)
+  const b = clean.substring(4, 6)
+  return `&HFF${b}${g}${r}&`
+}
+
+function escapeDrawtext(value: string): string {
+  return value.replace(/'/g, "'\\\\\\''").replace(/:/g, '\\:')
+}
+
+export async function parseVibePrompt(
+  prompt: string,
+  apiKey: string
+): Promise<VibeConfig | null> {
+  if (!apiKey || !prompt.trim()) return null
+
+  try {
+    const genAI = new GoogleGenerativeAI(apiKey)
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' })
+
+    const systemPrompt = `You are a creative video editor AI. Parse the following vibe description for a video edit and return a JSON object with these exact fields:
+
+{
+  "captionStyle": "bold" | "minimal" | "glitch" | "neon",
+  "cutSpeed": "fast" | "normal" | "slow",
+  "captionColor": "#RRGGBB hex color",
+  "captionSize": number (between 14 and 32),
+  "watermarkText": "vibeclips.pages.dev"
+}
+
+Rules:
+- captionStyle: bold = thick high contrast, minimal = clean subtle, glitch = digital distortion, neon = bright glowing
+- cutSpeed: fast = rapid cuts ~30s per clip, normal = standard ~60s per clip, slow = longer shots
+- captionColor: pick a hex color that matches the described vibe
+- captionSize: 14-32, larger for bold/neon styles
+- watermarkText: keep as "vibeclips.pages.dev" unless prompt specifies a custom brand
+
+Return ONLY valid JSON, no other text.
+
+Vibe: "${prompt}"`
+
+    const result = await model.generateContent(systemPrompt)
+    const rawText = result.response.text().trim()
+    const clean = rawText.replace(/```json|```/g, '').trim()
+
+    const parsed = JSON.parse(clean)
+
+    return {
+      captionStyle: ['bold', 'minimal', 'glitch', 'neon'].includes(parsed.captionStyle) ? parsed.captionStyle : 'bold',
+      cutSpeed: ['fast', 'normal', 'slow'].includes(parsed.cutSpeed) ? parsed.cutSpeed : 'normal',
+      captionColor: typeof parsed.captionColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(parsed.captionColor) ? parsed.captionColor : '#FFFFFF',
+      captionSize: typeof parsed.captionSize === 'number' ? Math.max(14, Math.min(32, parsed.captionSize)) : 18,
+      watermarkText: typeof parsed.watermarkText === 'string' ? parsed.watermarkText : 'vibeclips.pages.dev'
+    }
+  } catch (err) {
+    console.error('[parseVibePrompt] Gemini parsing failed:', err)
+    return null
+  }
+}
+
 // Main video processing function using FFmpeg
 export async function trimAndWatermarkVideo(
   videoFile: File,
   startTime: number,
   endTime: number,
   captions?: TranscriptionSegment[],
-  onProgress?: ProgressCallback
+  onProgress?: ProgressCallback,
+  vibeConfig?: VibeConfig
 ): Promise<string> {
   console.log('Processing video:', { startTime, endTime, captionCount: captions?.length || 0 })
   
@@ -482,7 +547,8 @@ export async function trimAndWatermarkVideo(
   if (onProgress) onProgress(5)
   
   // Write input video
-  await ff.writeFile('input.mp4', await fetchFile(videoFile))
+  const inputBuffer = await videoFile.arrayBuffer()
+  await ff.writeFile('input.mp4', new Uint8Array(inputBuffer))
   if (onProgress) onProgress(10)
   
   if (onProgress) onProgress(20)
@@ -609,8 +675,12 @@ export async function trimAndWatermarkVideo(
     console.log('[FFmpeg] SRT empty, skipping')
   }
   
-  const subtitles = srtContent.trim().length > 0 ? "subtitles=captions.srt:fontsdir=/:force_style='FontName=Arial,FontSize=18,PrimaryColour=&HFFFFFF&,OutlineColour=&H000000&,Outline=2,Alignment=2,MarginV=40'" : ''
-  const watermark = "drawtext=fontfile=/arial.ttf:text='vibeclips.pages.dev':fontcolor=white:fontsize=10:alpha=0.6:x=w-tw-10:y=10"
+  const config = vibeConfig || DEFAULT_VIBE_CONFIG
+  const assColor = hexToAssColor(config.captionColor)
+  const escapedWatermark = escapeDrawtext(config.watermarkText)
+  const subtitleStyle = `FontName=Arial,FontSize=${config.captionSize},PrimaryColour=${assColor},OutlineColour=&H000000&,Outline=2,Alignment=2,MarginV=40`
+  const subtitles = srtContent.trim().length > 0 ? `subtitles=captions.srt:fontsdir=/:force_style='${subtitleStyle}'` : ''
+  const watermark = `drawtext=fontfile=/arial.ttf:text='${escapedWatermark}':fontcolor=white:fontsize=10:alpha=0.6:x=w-tw-10:y=10`
   
   if (subtitles) {
     filterGraph = `${cropFilter},${subtitles},${watermark}`
